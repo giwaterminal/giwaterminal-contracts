@@ -4,6 +4,8 @@ Smart contracts used by [GiwaTerminal](https://giwaterminal.com), a real-time tr
 
 The sources in this repository are exactly the ones deployed and verified on GIWA Sepolia (chain id 91342). Compiling them with the settings below produces bytecode identical, byte for byte (metadata hash included), to the code at each address.
 
+The next release (fixes and the full test suite) is on the [`next`](https://github.com/giwaterminal/giwaterminal-contracts/tree/next) branch.
+
 ## Deployed contracts (GIWA Sepolia)
 
 | Contract | Address | Source |
