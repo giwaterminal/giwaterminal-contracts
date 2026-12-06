@@ -139,7 +139,7 @@ contract Orders247Test is Test {
         GiwaExecutor.Step[] memory st = _l3(
             _st(address(weth), type(uint256).max, abi.encodeCall(MWeth2.deposit, ()), 0),                       // todo el ETH → WETH
             _st(address(weth), 0, abi.encodeCall(MTok2.transfer, (address(par), 0)), _patch(address(weth), 36)), // todo el WETH al par
-            _st(address(par), 0, abi.encodeCall(PairV2Mock.swap, (0, out, address(ex), "")), 0));                        // tokens al ejecutor (auditoría A-1: sólo cuenta lo que devuelve el ejecutor)
+            _st(address(par), 0, abi.encodeCall(PairV2Mock.swap, (0, out, address(ex), "")), 0));                        // tokens to the executor (A-1: only what the executor returns counts)
         GiwaDelegate.Order memory o = _compra(1 ether, 980e18, 10);
         _ejec(o, _firmar(pk, yo, o), st, 0);
         assertEq(meme.balanceOf(yo), out);

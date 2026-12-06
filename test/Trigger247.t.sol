@@ -8,7 +8,7 @@ import "../src/GiwaKeepers.sol";
 import "../src/GiwaRefVault.sol";
 import "./MocksOrders.sol";
 
-/// Auditoría D-1 / I-7: stop loss (kind 3) y compra al subir (kind 1) atados al trigger firmado (±5 %, sin oráculo) y el
+/// D-1 / I-7: stop loss (kind 3) y compra al subir (kind 1) atados al trigger firmado (±5 %, sin oráculo) y el
 /// ejecutor nunca como referidor. forge test --match-contract Trigger247Test
 /// Unidades: trigger = wei por unidad CRUDA del token × 1e18 (como minPrice de la venta). La curva de prueba da 1000 tokens
 /// por ETH → 1e15 wei por 1e18 unidades → trigger del precio de mercado = 1e15.

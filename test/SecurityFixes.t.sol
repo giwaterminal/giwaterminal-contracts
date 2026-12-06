@@ -17,7 +17,7 @@ contract AcreditaRef {
     function pagar(GiwaRefVault v, address n1, uint256 x) external { v.pay{value: x}(n1, address(0)); }
 }
 
-/// Los mismos ataques de poc-original/AuditPoC.t.sol contra el código ARREGLADO: ahora revierten.
+/// Known attack paths against the fixed code: they now revert.
 /// forge test --match-contract SecurityFixes -vv
 contract SecurityFixes is Test {
     GiwaDelegate del; GiwaExecutor ex; GiwaKeepers ks; GiwaRefVault vault;
@@ -198,7 +198,7 @@ contract SecurityFixes is Test {
         assertEq(v2.balanceOf(ref1), 0);
     }
 
-    // ---------------------------------------------------------------- auditoría 3, N-4 (delegate 3.1.0, mainnet)
+    // ---------------------------------------------------------------- N-4 (delegate 3.1.0)
     function _routerPar() internal returns (GiwaRouter r, MWeth2 weth, PairV2Mock par) {
         weth = new MWeth2(); par = new PairV2Mock(address(weth), address(meme), 30);
         vm.deal(address(weth), 100 ether); weth.mint(address(par), 100 ether); meme.mint(address(par), 100_000e18); par.sync();

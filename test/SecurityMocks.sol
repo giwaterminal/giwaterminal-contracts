@@ -3,7 +3,7 @@ pragma solidity 0.8.26;
 
 import "./MocksOrders.sol";
 
-// Mocks de la auditoría independiente 2026-11-04 (PoC). Nada de esto se despliega.
+// Attack mocks used by SecurityFixes. None of this is deployed.
 
 /// Reparto de un airdrop / vesting que CUALQUIERA puede reclamar a nombre del beneficiario (como un MerkleDistributor
 /// `claim(index, account, amount, proof)` o el `release()` de un VestingWallet de OpenZeppelin): los tokens van a `a`.
