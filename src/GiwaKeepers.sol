@@ -28,7 +28,9 @@ import "./GiwaOwned.sol";
 ///         the owner can't divert the referrers' share.
 contract GiwaKeepers is GiwaOwned {
     /// @notice 2.0: the fee settings (treasury + fee) live here.
-    string public constant VERSION = "2.0.0";
+    ///         2.1: executor registry (GiwaRouter charges a 24/7 order with the wallet's own fee profile); the treasury can
+    ///         never be a keeper (either way round); a cashback address that became the treasury earns no cashback.
+    string public constant VERSION = "2.1.0";
     uint16 public constant MAX_FEE_BPS = 100;
 
     mapping(address => bool) public isKeeper;
@@ -49,6 +51,9 @@ contract GiwaKeepers is GiwaOwned {
     mapping(address => uint16) private _refShare;
     /// @notice where each wallet's cashback is credited in the rewards vault (chosen by the wallet itself; 0 = no cashback)
     mapping(address => address) public cashbackTo;
+    /// @notice [2.1] GiwaExecutors whose current wallet GiwaRouter may read to apply that wallet's fee profile (set by the
+    ///         owner to the executor of each GiwaDelegate in use)
+    mapping(address => bool) public isExecutor;
 
     event Keeper(address indexed k, bool on);
     event FeeManagerChanged(address indexed previousManager, address indexed newManager);
@@ -58,6 +63,7 @@ contract GiwaKeepers is GiwaOwned {
     event CashbackTo(address indexed wallet, address indexed to);
     event TreasuryChanged(address indexed previousTreasury, address indexed newTreasury);
     event FeesChanged(uint16 feeBps, uint16 feeRefBps);
+    event Executor(address indexed e, bool on);
 
     constructor(address owner_, address guardian_, address[] memory initial, address treasury_) GiwaOwned(owner_, guardian_) {
         for (uint256 i; i < initial.length; i++) {
@@ -81,7 +87,8 @@ contract GiwaKeepers is GiwaOwned {
         refBps = d == 0 ? feeRefBps : uint16((uint256(feeRefBps) * (10000 - d)) / 10000);
         refShare = refShareOf(wallet);
         cbTo = cashbackTo[wallet];
-        cbBps = cbTo == address(0) ? 0 : cashbackBps[wallet];
+        // [2.1] a cashback address that is (now) the treasury earns nothing: the fee is the treasury's anyway
+        cbBps = cbTo == address(0) || cbTo == t ? 0 : cashbackBps[wallet];
         if (cbBps == 0) cbTo = address(0);
     }
 
@@ -151,8 +158,22 @@ contract GiwaKeepers is GiwaOwned {
 
     function setKeeper(address k, bool on) external onlyOwner {
         require(k != address(0), "zero keeper");
+        require(!on || k != treasury, "keeper is the treasury");
         isKeeper[k] = on;
         emit Keeper(k, on);
+    }
+
+    /// @notice [2.1] Register / remove a GiwaExecutor (the `executor()` of a GiwaDelegate in use). Only the owner.
+    function setExecutor(address e, bool on) external onlyOwner {
+        require(!on || e.code.length > 0, "not a contract");
+        isExecutor[e] = on;
+        emit Executor(e, on);
+    }
+
+    /// @notice Remove an executor at once: owner or guardian (de-escalation: GiwaRouter then charges it the default fee).
+    function revokeExecutor(address e) external onlyOwnerOrGuardian {
+        isExecutor[e] = false;
+        emit Executor(e, false);
     }
 
     /// @notice Remove a keeper: owner or guardian (de-escalation only).
