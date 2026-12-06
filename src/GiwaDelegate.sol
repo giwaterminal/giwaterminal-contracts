@@ -37,7 +37,11 @@ contract GiwaDelegate {
     ///         fee come from GiwaKeepers.feeConfig() (the owner can lower the fee, never above 1 %, or move the treasury
     ///         without a redeploy). Order kinds above 3 are accepted (fired by the keeper, protected by minPrice, like 0
     ///         and 2). executeOrder and the Order hash are unchanged.
-    string public constant VERSION = "3.2.0";
+    ///         3.3: no cashback to an address that is a referrer of the same trade (GiwaRouter 3.2 skips it too, so an order
+    ///         with feeInRoute no longer reverts when the wallet's cashback address is one of its referrers); with GiwaKeepers
+    ///         2.1 and GiwaRouter 3.2 a 24/7 order through the router pays the wallet's own fee profile. Same domain, same
+    ///         nonce slot: orders signed for 3.x stay valid and can't be replayed.
+    string public constant VERSION = "3.3.0";
 
     /// @notice the most calls a DirectOrder may sign
     uint256 public constant MAX_DIRECT_CALLS = 8;
@@ -143,6 +147,11 @@ contract GiwaDelegate {
         c.gasPay = gasPay; c.inRoute = inRoute;
     }
 
+    /// @dev [3.3] no cashback to an address that is a referrer of this same trade (GiwaRouter 3.2 applies the same rule)
+    function _noRefCashback(Ctx memory c, address r1, address r2) private pure {
+        if (c.cbTo != address(0) && (c.cbTo == r1 || c.cbTo == r2)) { c.cbTo = address(0); c.cbBps = 0; }
+    }
+
     function _bps(Order calldata o, Ctx memory c) private pure returns (uint16) { return o.ref1 == address(0) ? c.bps : c.refBps; }
 
     receive() external payable {}
@@ -159,6 +168,7 @@ contract GiwaDelegate {
     function execute(Call[] calldata calls, address feeAsset, bool isInput, uint256 minMoved, address ref1, address ref2) external payable {
         require(msg.sender == address(this), "only self");
         Ctx memory c = _ctx(0, false);
+        _noRefCashback(c, ref1, ref2);
         if (ref1 == address(0)) require(ref2 == address(0), "bad referrer");
         else require(ref1 != address(this) && ref2 != address(this) && ref1 != ref2 && ref1 != c.treasury, "bad referrer");
         uint256 before = _balance(feeAsset);
@@ -208,6 +218,7 @@ contract GiwaDelegate {
         _enter();
 
         Ctx memory c = _ctx(gasPay, feeInRoute);
+        _noRefCashback(c, o.ref1, o.ref2);
         _checkOrder(o, c);
         require(_signer(hashOrder(o), sig) == address(this), "bad sig");
         _use(o.nonce);
@@ -233,6 +244,7 @@ contract GiwaDelegate {
         _enter();
 
         Ctx memory c = _ctx(gasPay, feeInRoute);
+        _noRefCashback(c, o.ref1, o.ref2);
         _checkOrder(o, c);
         require(calls.length > 0 && calls.length <= MAX_DIRECT_CALLS, "calls");
         require(_signer(hashDirectOrder(o, feeInRoute, calls), sig) == address(this), "bad sig");
@@ -558,8 +570,8 @@ contract GiwaDelegate {
         require(d[2] <= ((d[1] + d[2]) * N2_BPS) / (N1_BPS + N2_BPS) + 1, "route fee");
     }
 
-    /// @dev the most the signed referrers may take of `owed`. A 24/7 order through GiwaRouter is called by GiwaExecutor, so the
-    ///      router applies the DEFAULT profile (28 %, no cashback): up to the larger of the two shares (they are the signed ones)
+    /// @dev the most the signed referrers may take of `owed`: up to the larger of the wallet's share and the default 28 % (a
+    ///      router whose executor is not registered in GiwaKeepers applies the default profile; they are the signed ones)
     function _refTope(Order calldata o, Ctx memory c, uint256 owed) private pure returns (uint256) {
         if (o.ref1 == address(0)) return 0;
         uint16 sh = c.refShare > N1_BPS + N2_BPS ? c.refShare : N1_BPS + N2_BPS;

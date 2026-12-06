@@ -31,9 +31,12 @@ pragma solidity 0.8.26;
 ///         `value == type(uint256).max` sends all the executor's ETH.
 ///           patch = (uint256(uint160(asset)) << 32) | (offset + 1)   · 0 = no patch · offset ≥ 4 and offset + 32 ≤ data.length
 contract GiwaExecutor {
-    string public constant VERSION = "1.0.0";
+    /// @notice 1.1: `wallet()` tells which wallet the current `run` belongs to (GiwaRouter charges that wallet's fee profile).
+    string public constant VERSION = "1.1.0";
     /// @dev keccak256("giwa.executor.lock") - 1 (transient storage, EIP-1153)
     bytes32 private constant LOCK = 0x04bb3fd942d115f36a8360ddd55e96e320ac6e0a5bf8475d1b2c23900b6570be;
+    /// @dev keccak256("giwa.executor.wallet") - 1 (transient storage): the wallet of the current run (0 outside a run)
+    bytes32 private constant WALLET = 0xbdb58eed58e29cf25c31e28bc209061ae8e5798f9a17650c9f872dbb7e6368d1;
 
     /// @notice The GiwaDelegate that created it: only wallets delegated to it can call `run`.
     address public immutable delegate;
@@ -64,6 +67,7 @@ contract GiwaExecutor {
         assembly { lock := tload(LOCK) }
         require(lock == 0, "reentrant");
         assembly { tstore(LOCK, 1) }
+        assembly { tstore(WALLET, caller()) }
         // [audit A-2] the spender is read AFTER the patch (it used to be read from the original calldata: a patch over
         // the spender left a persistent approval to another address); increaseAllowance is reset too
         address[] memory apTok = new address[](steps.length);
@@ -102,7 +106,12 @@ contract GiwaExecutor {
             require(ok, "eth back");
         }
         assembly { tstore(LOCK, 0) }
+        assembly { tstore(WALLET, 0) }
     }
+
+    /// @notice [1.1] The wallet whose order is running now (address(0) outside `run`). Read by GiwaRouter, only for executors
+    ///         registered in GiwaKeepers, to charge the wallet's own fee profile (discount, referral share, cashback).
+    function wallet() external view returns (address w) { assembly { w := tload(WALLET) } }
 
     function _bal(address t) private view returns (uint256 b) {
         (bool ok, bytes memory r) = t.staticcall(abi.encodeWithSelector(0x70a08231, address(this)));

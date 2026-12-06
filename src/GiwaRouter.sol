@@ -21,7 +21,9 @@ pragma solidity 0.8.26;
 contract GiwaRouter {
     /// @notice Contract generation (the name carries no version).
     /// @notice 3.1: the treasury and the fee come from GiwaKeepers.feeConfig() (capped at 1 %).
-    string public constant VERSION = "3.1.0";
+    ///         3.2: a 24/7 order (called by a GiwaExecutor registered in GiwaKeepers) pays with its WALLET's fee profile
+    ///         (discount, referral share, cashback), like a trade from the web; no cashback to a referrer of the same trade.
+    string public constant VERSION = "3.2.0";
     struct Hop { address pool; uint8 kind; address tokenIn; address tokenOut; }   // kind 2 = V2 pair, 3 = V3 pool
 
     uint16 public constant N1_BPS = 2500;
@@ -72,14 +74,23 @@ contract GiwaRouter {
     function FEE_REF_BPS() external view returns (uint16 b) { (, , b) = config.feeConfig(); }
 
     /// @dev the fee settings for the caller (its discount included; a misconfigured registry can never charge more than
-    ///      1 %); bps = the rate of this swap. A 24/7 order through the router is called by GiwaExecutor (no discount): the
-    ///      wallet only checks the router paid at least its own fee
+    ///      1 %); bps = the rate of this swap. [3.2] A 24/7 order through the router is called by GiwaExecutor: if that
+    ///      executor is registered in GiwaKeepers, the profile is the one of the wallet whose order is running
     function _fees(bool withRef) private view returns (Fees memory f) {
         uint16 b; uint16 rb;
-        (f.treasury, b, rb, f.refShare, f.cbTo, f.cbBps) = config.feeFor(msg.sender);
+        (f.treasury, b, rb, f.refShare, f.cbTo, f.cbBps) = config.feeFor(_feeOwner());
         if (f.cbTo == address(0) || f.cbTo == address(this)) f.cbBps = 0;
         require(f.treasury != address(0) && b <= 100 && rb <= b && uint256(f.refShare) + f.cbBps <= 10000, "bad fee config");
         f.full = b; f.bps = withRef ? rb : b;
+    }
+
+    /// @dev [3.2] whose fee profile applies: msg.sender, or the running wallet of a registered GiwaExecutor
+    function _feeOwner() private view returns (address w) {
+        w = msg.sender;
+        if (config.isExecutor(msg.sender)) {
+            address x = IExecR3(msg.sender).wallet();
+            if (x != address(0)) w = x;
+        }
     }
 
     modifier nonReentrant() { require(_tl(T_LOCK) == 0, "reentrant"); _ts(T_LOCK, 1); _; _ts(T_LOCK, 0); }
@@ -212,7 +223,8 @@ contract GiwaRouter {
                 try vault.pay{value: ref, gas: PAY_GAS}(r1, r2) {} catch { emit RefSkipped(r1, r2, ref); ref = 0; }
             }
         }
-        uint256 cb = (fee * f.cbBps) / 10000;
+        // [3.2] no cashback to an address that is a referrer of this same trade (it would mix the two credits)
+        uint256 cb = f.cbTo == r1 || f.cbTo == r2 ? 0 : (fee * f.cbBps) / 10000;
         if (cb > 0) {
             require(gasleft() >= PAY_GAS_MIN, "gas too low for cashback");
             try vault.pay{value: cb, gas: PAY_GAS}(f.cbTo, address(0)) { emit Cashback(f.cbTo, cb); } catch { emit RefSkipped(f.cbTo, address(0), cb); cb = 0; }
@@ -398,7 +410,9 @@ interface IWETHR3 { function deposit() external payable; function withdraw(uint2
 interface IFeeConfigR3 {
     function feeConfig() external view returns (address, uint16, uint16);
     function feeFor(address wallet) external view returns (address, uint16, uint16, uint16, address, uint16);
+    function isExecutor(address) external view returns (bool);
 }
+interface IExecR3 { function wallet() external view returns (address); }
 interface IVaultR3 { function pay(address n1, address n2) external payable; }
 interface IPairR3 {
     function token0() external view returns (address);

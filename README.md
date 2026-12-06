@@ -1,42 +1,40 @@
-# GiwaTerminal Contracts
+# GiwaTerminal Contracts (next)
 
 Smart contracts used by [GiwaTerminal](https://giwaterminal.com), a real-time trading terminal on GIWA.
 
-The sources in this repository are exactly the ones deployed and verified on GIWA Sepolia (chain id 91342). Compiling them with the settings below produces bytecode identical, byte for byte (metadata hash included), to the code at each address.
+**This `next` branch holds the next release; it is not deployed yet.** The `main` branch holds exactly what is deployed and verified on GIWA Sepolia (chain id 91342), byte for byte.
 
-## Deployed contracts (GIWA Sepolia)
+## What changes from the deployed version
 
-| Contract | Address | Source |
-|---|---|---|
-| GiwaRouter | [0xAa72ff0d454d16f522Ef56f3cB082a1A97fe4cA6](https://sepolia-explorer.giwa.io/address/0xAa72ff0d454d16f522Ef56f3cB082a1A97fe4cA6) | `src/GiwaRouter.sol` |
-| GiwaV4Router | [0x11fD6FdD72B075D771DEF4bECa086d62e1593909](https://sepolia-explorer.giwa.io/address/0x11fD6FdD72B075D771DEF4bECa086d62e1593909) | `src/GiwaV4Router.sol` |
-| GiwaDelegate | [0xb2Cb87Af22D8dE86d9ceC955Cd6B128003b03C8F](https://sepolia-explorer.giwa.io/address/0xb2Cb87Af22D8dE86d9ceC955Cd6B128003b03C8F) | `src/GiwaDelegate.sol` |
-| GiwaExecutor | [0xAa66260D68e960ae3F833Df087d235fAB33A1ec6](https://sepolia-explorer.giwa.io/address/0xAa66260D68e960ae3F833Df087d235fAB33A1ec6) | `src/GiwaExecutor.sol` |
-| GiwaKeepers | [0x90cfc4b06077A600C7613B2Bc8E01A4B48507999](https://sepolia-explorer.giwa.io/address/0x90cfc4b06077A600C7613B2Bc8E01A4B48507999) | `src/GiwaKeepers.sol` |
-| GiwaRefVault | [0x4120ECbfb2f790356aFE70cf226ee25E255463ED](https://sepolia-explorer.giwa.io/address/0x4120ECbfb2f790356aFE70cf226ee25E255463ED) | `vault/src/GiwaRefVault.sol` |
+| Contract | Deployed | Next | Change |
+|---|---|---|---|
+| GiwaKeepers | 2.0.0 | 2.1.0 | Executor registry; the treasury can never be a keeper (either way round); a cashback address that became the treasury earns no cashback |
+| GiwaExecutor | 1.0.0 | 1.1.0 | `wallet()`: the wallet whose 24/7 order is running (transient storage, zero outside `run`) |
+| GiwaRouter | 3.1.0 | 3.2.0 | A 24/7 order called by a registered executor pays the wallet's own fee profile (discount, referral share, cashback); no cashback to a referrer of the same trade |
+| GiwaDelegate | 3.2.0 | 3.3.0 | No cashback to a referrer of the same trade, so a route-fee order no longer reverts when the wallet's cashback address is one of its referrers. Same EIP-712 domain and nonce slot as 3.x |
+| GiwaV4Router | 1.1.0 | 1.1.0 | Unchanged |
+| GiwaRefVault | 2.0.0 | 2.0.0 | Unchanged and not redeployed (it holds the referrers' balances). `src/GiwaRefVault.sol` is the same code with English names and comments, used by the tests; the deployed source is in `main` |
 
-GiwaRefVault was deployed earlier than the rest, so it lives in its own Foundry project (`vault/`) with the `GiwaOwned.sol` version it was compiled with.
+## Contracts
 
-## What each contract does
-
-- **GiwaRouter**: swaps on Uniswap V2/V3-style pools of any launchpad, including routes through other quote tokens (ETH → quote → token).
-- **GiwaV4Router**: swaps on Uniswap V4 pools. No owner, no fee, holds no funds.
-- **GiwaDelegate**: EIP-7702 delegate code for user wallets. Executes trades and signed 24/7 orders (limit, take-profit, stop-loss) and charges the terminal fee in the same transaction.
-- **GiwaExecutor**: created by GiwaDelegate; runs order calls in isolation.
-- **GiwaKeepers**: registry of the keepers allowed to trigger signed orders, plus fee configuration.
+- **GiwaRouter**: swaps on Uniswap V2/V3-style pools of any launchpad, 1 to 4 hops, with the platform fee (at most 1 %) charged on-chain.
+- **GiwaV4Router**: swaps on Uniswap V4 pools of any PoolManager. No owner, no fee, holds no funds.
+- **GiwaDelegate**: EIP-7702 delegate code for user wallets. Batched `execute` with the fee measured on the wallet's own balances, and signed 24/7 orders (limit, take-profit, stop-loss) executed by registered keepers within what the owner signed.
+- **GiwaExecutor**: created by GiwaDelegate; runs a 24/7 order's steps with only the order amount and returns everything to the wallet.
+- **GiwaKeepers**: keeper registry, executor registry and fee settings (fee capped at 1 %, per-wallet discount, referral share and cashback).
 - **GiwaRefVault**: holds referral rewards until each referrer claims them.
 - **GiwaOwned**: two-step ownership with a guardian that can only de-escalate.
 
-## Build
+## Build and test
 
 Requires [Foundry](https://getfoundry.sh).
 
 ```sh
-forge build
-cd vault && forge build
+git clone --recurse-submodules -b next https://github.com/giwaterminal/giwaterminal-contracts
+forge test
 ```
 
-Compiler settings (same as verified): solc 0.8.26, optimizer on, 200 runs, EVM version cancun, viaIR off, metadata bytecodeHash ipfs.
+Compiler settings: solc 0.8.26, optimizer on, 200 runs, EVM version cancun, viaIR off.
 
 ## License
 
